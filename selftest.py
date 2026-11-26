@@ -89,7 +89,8 @@ def main():
     except PermissionError:
         modbus_up = False  # binding 502 may need privileges; still test the web checks
 
-    report = audit.audit("127.0.0.1", [502, web_port], 1.0, active=False)
+    steps = []
+    report = audit.audit("127.0.0.1", [502, web_port], 1.0, active=False, log=steps.append)
     found = {f["id"] for f in report["findings"]}
     httpd.shutdown()
     mb.close()
@@ -101,6 +102,11 @@ def main():
     assert "web-write-noauth" not in found, "false positive: refused writes flagged as open"
     if modbus_up:
         assert "modbus-open" in found, f"modbus check missed modbus-open (found {found})"
+
+    # The live progress the dashboard shows: start, open ports, each finding, done.
+    assert steps[0].startswith("Checking") and steps[-1].startswith("Done"), steps
+    assert any(s.startswith("Open ports") for s in steps), steps
+    assert sum("[" in s for s in steps) == len(report["findings"]), "every finding should be logged once"
 
     # The ranking must put high severity first.
     sev = [audit.SEVERITY_ORDER[f["severity"]] for f in report["findings"]]

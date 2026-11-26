@@ -12,22 +12,32 @@ report viewer.
 
 ## Install and run (the app)
 
-The app gives you a dashboard in your browser: type the device IP, click **Run audit**, see the results. The scan
-runs on your computer (a browser cannot open the raw network connections it needs), served only on `127.0.0.1`.
+The app is a dashboard in your browser: type the device IP, click **Run audit**, and **watch every step live** as
+it scans the ports and probes each service, then read the ranked report or download it as JSON. The scan runs on
+your computer (a browser cannot open the raw network connections it needs) and the app listens on `127.0.0.1`
+only, so nothing else on the network can use it.
 
-- **Windows, nothing to install:** download `iriv-ioc-security-audit.exe` from
-  [Releases](https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases) and run it. Your browser
-  opens the dashboard.
-- **With Python:** clone this repo and run the app (or double-click `run.cmd` on Windows, `run.sh` on macOS/Linux):
+**1. Download** one file for your computer — nothing else to install:
 
-  ```sh
-  git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit
-  cd iriv-ioc-security-audit
-  python app.py            # opens the dashboard at http://127.0.0.1:8780/
-  ```
+| Windows | macOS (Apple silicon) | Linux |
+| --- | --- | --- |
+| [iriv-ioc-security-audit-windows.exe](https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases/latest/download/iriv-ioc-security-audit-windows.exe) | [iriv-ioc-security-audit-macos](https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases/latest/download/iriv-ioc-security-audit-macos) | [iriv-ioc-security-audit-linux](https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases/latest/download/iriv-ioc-security-audit-linux) |
 
-In the dashboard: enter the gateway's IP, optionally tick **Active test** (switches DO0 and restores it), and
-click **Run audit**.
+**2. Run it.** A small window shows it is running and your browser opens the dashboard. Keep the window open while
+you use it; close it to stop. Running it again just reopens the dashboard.
+
+**3. Type your gateway's IP** and click **Run audit**. Tick **Active test** only if nothing is wired to DO0.
+
+First run of the unsigned app:
+- **Windows** may say "unknown publisher": click *More info → Run anyway*.
+- **macOS:** in Terminal, `chmod +x iriv-ioc-security-audit-macos` and
+  `xattr -d com.apple.quarantine iriv-ioc-security-audit-macos`, then `./iriv-ioc-security-audit-macos`.
+- **Linux:** `chmod +x iriv-ioc-security-audit-linux`, then `./iriv-ioc-security-audit-linux`.
+
+**Bookmark a device:** `http://127.0.0.1:8780/?ip=192.168.0.206&run=1` fills the IP and starts the audit.
+
+**With Python instead** (any OS): `git clone` this repo and run `python app.py` (or double-click `run.cmd` on
+Windows, `run.sh` on macOS/Linux).
 
 ## Run it from the command line
 

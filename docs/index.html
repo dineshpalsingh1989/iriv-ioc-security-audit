@@ -46,6 +46,12 @@
   .muted { color: var(--muted); } .small { font-size: 14px; }
   .meta { color: var(--muted); font-size: 14px; }
   .check { color: var(--ok); } .cross { color: var(--high); }
+  pre.live { max-height: 280px; margin: 12px 0 0; white-space: pre-wrap; }
+  pre.live .high { color: var(--high); } pre.live .medium { color: var(--med); }
+  pre.live .low { color: var(--low); } pre.live .info { color: var(--info); }
+  a.btnlink { display: inline-block; background: var(--accent); color: #042c3a; border-radius: 8px; padding: 8px 16px;
+    font-weight: 700; text-decoration: none; }
+  ol.steps { padding-left: 22px; } ol.steps li { margin: 8px 0; }
 </style>
 </head>
 <body>
@@ -65,10 +71,12 @@
     <div class="row">
       <input type="text" id="run-ip" placeholder="192.168.0.206 — a device you own" autocomplete="off" style="min-width:280px">
       <button id="run-btn">Run audit</button>
+      <button class="ghost" id="dl-btn" hidden>Download report</button>
       <span class="meta" id="run-out"></span>
     </div>
     <label class="small muted" style="display:block;margin-top:6px"><input type="checkbox" id="run-active"> Active test — also prove a Modbus write by switching output DO0 and setting it straight back (anything wired to DO0 will click)</label>
-    <p class="small muted" id="run-hint" style="margin-bottom:0">This runs on your computer. In the <b>installed app</b> it works right here. On this web page it can't open raw network connections, so it will tell you to use the app or the command line below.</p>
+    <pre class="live" id="run-log" hidden></pre>
+    <p class="small muted" id="run-hint" style="margin-bottom:0">The audit runs on your computer and you watch each step here as it happens. In the <b>installed app</b> it works right here; on the web version of this page it can't open raw network connections, so it points you to the app.</p>
   </div>
 
   <h2>The short version</h2>
@@ -100,15 +108,24 @@
     </div>
   </div>
 
-  <h2>Install the app</h2>
+  <h2 id="install">Install the app</h2>
   <div class="card">
-    <p><b>Easiest:</b> download <code>iriv-ioc-security-audit.exe</code> from the
-    <a href="https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases">Releases</a> page and run it.
-    Your browser opens this dashboard; type the device IP and click <b>Run audit</b>. Nothing else to install.</p>
-    <p><b>With Python:</b> clone the repo and run the app, or double-click <code>run.cmd</code> (Windows):</p>
-    <pre>git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit
-cd iriv-ioc-security-audit
-python app.py          # opens this dashboard in your browser</pre>
+    <ol class="steps">
+      <li><b>Download</b> the app for your computer (one file, nothing else to install):
+        <div class="row">
+          <a class="btnlink" href="https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases/latest/download/iriv-ioc-security-audit-windows.exe">Windows</a>
+          <a class="btnlink" href="https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases/latest/download/iriv-ioc-security-audit-macos">macOS (Apple silicon)</a>
+          <a class="btnlink" href="https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases/latest/download/iriv-ioc-security-audit-linux">Linux</a>
+        </div>
+      </li>
+      <li><b>Run it.</b> A small window shows it is running and your browser opens this dashboard.</li>
+      <li><b>Type your gateway's IP</b> and click <b>Run audit</b>. Watch each step live, then read or download the report.</li>
+    </ol>
+    <p class="small muted"><b>First run:</b> the app is not code-signed. Windows may say "unknown publisher": click
+    <i>More info → Run anyway</i>. macOS: in Terminal run <code>chmod +x</code> and
+    <code>xattr -d com.apple.quarantine</code> on the file, then open it. Linux: <code>chmod +x</code> the file, then run it.</p>
+    <p class="small muted"><b>With Python instead:</b> <code>git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit</code>,
+    then <code>python app.py</code> (or double-click <code>run.cmd</code> on Windows).</p>
   </div>
 
   <h2>Or run it from the command line</h2>
@@ -240,29 +257,60 @@ document.getElementById("check-btn").onclick = async () => {
     out.innerHTML = `<span class="cross">could not reach it from this page.</span> If the page is on https (GitHub Pages), the browser blocks a plain-http request — open this file locally or use the audit tool.`;
   }
 };
-document.getElementById("run-btn").onclick = async () => {
+let lastReport = null;
+document.getElementById("run-btn").onclick = () => {
   const ip = document.getElementById("run-ip").value.trim();
   const active = document.getElementById("run-active").checked;
   const out = document.getElementById("run-out");
   const btn = document.getElementById("run-btn");
+  const logEl = document.getElementById("run-log");
+  const dl = document.getElementById("dl-btn");
   if (!ip) { out.textContent = "Enter the device's IP address."; return; }
-  out.textContent = active ? "Scanning and probing (active)…" : "Scanning and probing…";
-  btn.disabled = true;
-  try {
-    const r = await fetch(`api/run?ip=${encodeURIComponent(ip)}&active=${active ? 1 : 0}`, { cache: "no-store" });
-    if (!r.ok && r.status !== 400) throw new Error("no runner");
-    const report = await r.json();
+  logEl.hidden = false; logEl.textContent = ""; dl.hidden = true;
+  out.textContent = "Running…"; btn.disabled = true;
+  const line = text => {
+    const span = document.createElement("span");
+    const m = /\[(HIGH|MEDIUM|LOW|INFO)\]/.exec(text);
+    if (m) span.className = m[1].toLowerCase();
+    span.textContent = text + "\n";
+    logEl.appendChild(span);
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+  let heard = false;
+  const es = new EventSource(`api/stream?ip=${encodeURIComponent(ip)}&active=${active ? 1 : 0}`);
+  es.addEventListener("step", e => { heard = true; line(JSON.parse(e.data)); });
+  es.addEventListener("done", e => {
+    heard = true; es.close(); btn.disabled = false;
+    const report = JSON.parse(e.data);
     render(report, "Live audit");
+    if (report.error) { out.textContent = report.error; return; }
+    lastReport = report; dl.hidden = false;
     const highs = (report.findings || []).filter(f => f.severity === "high").length;
-    out.textContent = report.error ? "" : `Done — ${(report.findings || []).length} findings${highs ? `, ${highs} high` : ""}.`;
-    if (report.error) out.textContent = report.error;
-  } catch {
-    out.innerHTML = `Can't run from this page. Install the app (<code>python app.py</code> or the downloaded .exe) and run it there, or use the command line below.`;
-  } finally {
-    btn.disabled = false;
-  }
+    out.textContent = `Done: ${(report.findings || []).length} findings${highs ? `, ${highs} high` : ""}. The full report is below.`;
+  });
+  es.onerror = () => {
+    es.close(); btn.disabled = false;
+    if (!heard) {
+      logEl.hidden = true;
+      out.innerHTML = `This web page can't scan. <a href="#install">Install the app</a>, run it, and use it there.`;
+    }
+  };
+};
+document.getElementById("dl-btn").onclick = () => {
+  if (!lastReport) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" }));
+  a.download = `audit-${lastReport.target}-${(lastReport.time || "").replace(/[: ]/g, "-")}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 render(EXAMPLE, "Example");
+// Bookmarkable: ?ip=192.168.0.206 fills the box, &run=1 also starts the audit.
+const params = new URLSearchParams(location.search);
+if (params.get("ip")) {
+  document.getElementById("run-ip").value = params.get("ip");
+  if (params.get("run") === "1") document.getElementById("run-btn").click();
+}
 </script>
 </body>
 </html>

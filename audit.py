@@ -13,7 +13,7 @@ import argparse, concurrent.futures, http.client, json, socket, struct, sys, tim
 
 # Ports worth checking on an industrial LAN device: web, industrial protocols, remote access, MQTT.
 DEFAULT_PORTS = [21, 22, 23, 25, 53, 80, 102, 443, 502, 587, 623, 1883, 2404, 4840, 8000,
-                 8080, 8443, 8883, 9600, 20000, 44818, 47808]
+                 3389, 8080, 8443, 8883, 9600, 20000, 44818, 47808]
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 
@@ -200,29 +200,48 @@ def rank(findings):
     return sorted(findings, key=lambda f: SEVERITY_ORDER.get(f["severity"], 9))
 
 
-def audit(ip, ports, timeout, active):
+def audit(ip, ports, timeout, active, log=None):
+    """Runs the audit. `log(text)` (optional) is called for every step, so a dashboard can show progress live."""
+    log = log or (lambda text: None)
     report = {"target": ip, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "open_ports": [], "findings": []}
+    log(f"Checking that {ip} answers...")
     if not any(tcp_open(ip, p, timeout) for p in (80, 502, 22, 443)):
         if not tcp_open(ip, 80, timeout * 2):
             report["error"] = f"{ip} did not answer on any checked port. Is it powered on and on this network?"
+            log(report["error"])
             return report
+    log(f"Scanning {len(ports)} ports...")
     report["open_ports"] = scan_ports(ip, ports, timeout)
+    log("Open ports: " + (", ".join(str(p) for p in report["open_ports"]) or "none"))
     findings = []
+
+    def found(new):
+        for f in rank(new):
+            log(f"  [{f['severity'].upper()}] {f['title']}")
+        findings.extend(new)
+
     if 502 in report["open_ports"]:
-        findings += probe_modbus(ip, active)
+        log("Probing Modbus TCP on port 502" + (" (active test: switching DO0 and back)" if active else "") + "...")
+        found(probe_modbus(ip, active))
     # Try the web probe on any open port that is not a known non-HTTP service; probe_web is a no-op
     # on ports that do not answer plain HTTP, so an HTTP server on an unusual port is still found.
-    non_web = {502, 22, 23, 21, 1883, 8883, 102, 2404, 20000, 44818, 47808, 623, 9600, 4840, 53, 25, 587}
+    non_web = {502, 22, 23, 21, 3389, 1883, 8883, 102, 2404, 20000, 44818, 47808, 623, 9600, 4840, 53, 25, 587}
     for web_port in report["open_ports"]:
         if web_port not in non_web:
-            findings += probe_web(ip, web_port, active)
+            log(f"Probing the web page on port {web_port}...")
+            found(probe_web(ip, web_port, active))
+    remote = []
     for port in report["open_ports"]:
-        if port in (23, 21) or port in (3389,):
-            findings.append(dict(id=f"port-{port}", severity="high",
+        if port in (21, 23, 3389):
+            remote.append(dict(id=f"port-{port}", severity="high",
                 title=f"Port {port} is open ({'Telnet' if port == 23 else 'FTP' if port == 21 else 'RDP'})",
                 detail="This is a cleartext or remote-access service and should not be on an industrial device.",
                 fix="Turn the service off, or block the port at the firewall."))
+    if remote:
+        log("Checking remote-access services...")
+        found(remote)
     report["findings"] = rank(findings)
+    log(f"Done: {len(findings)} findings.")
     return report
 
 

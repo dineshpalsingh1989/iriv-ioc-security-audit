@@ -46,6 +46,7 @@
   .muted { color: var(--muted); } .small { font-size: 14px; }
   .meta { color: var(--muted); font-size: 14px; }
   .check { color: var(--ok); } .cross { color: var(--high); }
+  .warn { background: #422006; border: 1px solid #f59e0b; color: #fde68a; border-radius: 10px; padding: 10px 14px; margin: 8px 0 12px; font-size: 15px; }
   pre.live { max-height: 280px; margin: 12px 0 0; white-space: pre-wrap; }
   pre.live .high { color: var(--high); } pre.live .medium { color: var(--med); }
   pre.live .low { color: var(--low); } pre.live .info { color: var(--info); }
@@ -65,9 +66,11 @@
   </header>
   <p class="lede">Check your own gateway the way an attacker would, then lock it down. Scan the device, probe its
   services for weak spots, and read a ranked report.</p>
+  <img src="images/how-it-works.svg" alt="How it works: 1 run the app, 2 type the gateway's IP, 3 it checks the gateway over your network, 4 read the ranked report and lock it down. Warning: test a bench unit; the active test switches output DO0." style="display:block;width:100%;height:auto;border-radius:14px;margin:14px 0">
 
   <div class="card" id="run-card">
     <h2 style="margin-top:0">Run the audit</h2>
+    <p class="warn">⚠️ <b>Test a bench unit, not a gateway that is running a machine.</b> The scan adds network traffic and reads the RS485 bus once. Only test devices you own.</p>
     <div class="row">
       <input type="text" id="run-ip" placeholder="192.168.0.206 — a device you own" autocomplete="off" style="min-width:280px">
       <button id="run-btn">Run audit</button>
@@ -266,6 +269,7 @@ document.getElementById("run-btn").onclick = () => {
   const logEl = document.getElementById("run-log");
   const dl = document.getElementById("dl-btn");
   if (!ip) { out.textContent = "Enter the device's IP address."; return; }
+  if (active && !confirm("Active test switches output DO0 ON and then back OFF.\n\nAnything wired to DO0 (a motor, valve, pump, alarm…) WILL MOVE.\n\nOnly continue on a bench unit with nothing dangerous connected. Continue?")) return;
   logEl.hidden = false; logEl.textContent = ""; dl.hidden = true;
   out.textContent = "Running…"; btn.disabled = true;
   const line = text => {

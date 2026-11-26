@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           pip install pyinstaller
-          pyinstaller --onefile --name app --add-data "docs/index.html${{ matrix.sep }}docs" app.py
+          pyinstaller --onefile --name app --add-data "docs${{ matrix.sep }}docs" app.py
           mv dist/app* "dist/${{ matrix.file }}"
       - uses: actions/upload-artifact@v4
         with:

@@ -24,6 +24,7 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("AUDIT_PORT", "8780"))
 TITLE = b"IRIV IOC Security Audit"
 HOSTNAME = re.compile(r"^[A-Za-z0-9_.\-]{1,255}$")  # IPv4 or a simple hostname
+IMAGE = re.compile(r"^/images/([A-Za-z0-9_.\-]+\.(svg|png))$")  # the dashboard's pictures, nothing else
 
 
 def asset_dir():
@@ -55,6 +56,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path in ("/", "/index.html"):
             self._send(200, PAGE, "text/html; charset=utf-8")
+        elif IMAGE.match(u.path):
+            name, ext = IMAGE.match(u.path).groups()
+            try:
+                with open(os.path.join(asset_dir(), "docs", "images", name), "rb") as f:
+                    self._send(200, f.read(), "image/svg+xml" if ext == "svg" else "image/png")
+            except OSError:
+                self._send(404, b"not found", "text/plain")
         elif u.path == "/api/stream":
             self.stream(*target(u.query))
         elif u.path == "/api/run":  # the whole report in one answer (scripts, older pages)

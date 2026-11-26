@@ -10,12 +10,28 @@ report viewer.
 > ⚠️ **Only run this against a device you own or are authorised to test.** Scanning other people's equipment
 > without permission is likely illegal. This is a self-assessment tool for your own gateway on your own network.
 
-## Run it
+## Install and run (the app)
+
+The app gives you a dashboard in your browser: type the device IP, click **Run audit**, see the results. The scan
+runs on your computer (a browser cannot open the raw network connections it needs), served only on `127.0.0.1`.
+
+- **Windows, nothing to install:** download `iriv-ioc-security-audit.exe` from
+  [Releases](https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases) and run it. Your browser
+  opens the dashboard.
+- **With Python:** clone this repo and run the app (or double-click `run.cmd` on Windows, `run.sh` on macOS/Linux):
+
+  ```sh
+  git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit
+  cd iriv-ioc-security-audit
+  python app.py            # opens the dashboard at http://127.0.0.1:8780/
+  ```
+
+In the dashboard: enter the gateway's IP, optionally tick **Active test** (switches DO0 and restores it), and
+click **Run audit**.
+
+## Run it from the command line
 
 ```sh
-git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit
-cd iriv-ioc-security-audit
-
 python audit.py 192.168.0.206                 # read-only: scan + probe + ranked report
 python audit.py 192.168.0.206 --json out.json # also save the full report as JSON
 python audit.py 192.168.0.206 --active        # also prove weaknesses that change state (see below)

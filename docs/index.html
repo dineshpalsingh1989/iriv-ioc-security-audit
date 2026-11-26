@@ -60,6 +60,17 @@
   <p class="lede">Check your own gateway the way an attacker would, then lock it down. Scan the device, probe its
   services for weak spots, and read a ranked report.</p>
 
+  <div class="card" id="run-card">
+    <h2 style="margin-top:0">Run the audit</h2>
+    <div class="row">
+      <input type="text" id="run-ip" placeholder="192.168.0.206 — a device you own" autocomplete="off" style="min-width:280px">
+      <button id="run-btn">Run audit</button>
+      <span class="meta" id="run-out"></span>
+    </div>
+    <label class="small muted" style="display:block;margin-top:6px"><input type="checkbox" id="run-active"> Active test — also prove a Modbus write by switching output DO0 and setting it straight back (anything wired to DO0 will click)</label>
+    <p class="small muted" id="run-hint" style="margin-bottom:0">This runs on your computer. In the <b>installed app</b> it works right here. On this web page it can't open raw network connections, so it will tell you to use the app or the command line below.</p>
+  </div>
+
   <h2>The short version</h2>
   <div class="card">
     <p>A gateway puts your machines on the network. It speaks <b>Modbus TCP</b> (so SCADA and PLCs can read and
@@ -89,10 +100,21 @@
     </div>
   </div>
 
-  <h2>Run the audit</h2>
+  <h2>Install the app</h2>
   <div class="card">
-    <p>Run it against <b>a device you own or are authorised to test</b>. It needs only Python (standard library,
-    nothing to install).</p>
+    <p><b>Easiest:</b> download <code>iriv-ioc-security-audit.exe</code> from the
+    <a href="https://github.com/dineshpalsingh1989/iriv-ioc-security-audit/releases">Releases</a> page and run it.
+    Your browser opens this dashboard; type the device IP and click <b>Run audit</b>. Nothing else to install.</p>
+    <p><b>With Python:</b> clone the repo and run the app, or double-click <code>run.cmd</code> (Windows):</p>
+    <pre>git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit
+cd iriv-ioc-security-audit
+python app.py          # opens this dashboard in your browser</pre>
+  </div>
+
+  <h2>Or run it from the command line</h2>
+  <div class="card">
+    <p>No dashboard — the audit prints to the terminal. It needs only Python (standard library, nothing to
+    install).</p>
     <pre>git clone https://github.com/dineshpalsingh1989/iriv-ioc-security-audit
 cd iriv-ioc-security-audit
 
@@ -216,6 +238,28 @@ document.getElementById("check-btn").onclick = async () => {
     out.innerHTML = `<span class="check">● online</span> — ${esc(s.host || ip)} · firmware ${esc(s.version || "?")} · ${esc(s.ip || ip)}. Its status is readable without a password (expected).`;
   } catch {
     out.innerHTML = `<span class="cross">could not reach it from this page.</span> If the page is on https (GitHub Pages), the browser blocks a plain-http request — open this file locally or use the audit tool.`;
+  }
+};
+document.getElementById("run-btn").onclick = async () => {
+  const ip = document.getElementById("run-ip").value.trim();
+  const active = document.getElementById("run-active").checked;
+  const out = document.getElementById("run-out");
+  const btn = document.getElementById("run-btn");
+  if (!ip) { out.textContent = "Enter the device's IP address."; return; }
+  out.textContent = active ? "Scanning and probing (active)…" : "Scanning and probing…";
+  btn.disabled = true;
+  try {
+    const r = await fetch(`api/run?ip=${encodeURIComponent(ip)}&active=${active ? 1 : 0}`, { cache: "no-store" });
+    if (!r.ok && r.status !== 400) throw new Error("no runner");
+    const report = await r.json();
+    render(report, "Live audit");
+    const highs = (report.findings || []).filter(f => f.severity === "high").length;
+    out.textContent = report.error ? "" : `Done — ${(report.findings || []).length} findings${highs ? `, ${highs} high` : ""}.`;
+    if (report.error) out.textContent = report.error;
+  } catch {
+    out.innerHTML = `Can't run from this page. Install the app (<code>python app.py</code> or the downloaded .exe) and run it there, or use the command line below.`;
+  } finally {
+    btn.disabled = false;
   }
 };
 render(EXAMPLE, "Example");
